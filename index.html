@@ -657,6 +657,47 @@ function payment(pending,reviewDate){screen='payment';const shownTotal=total();l
  if(pix)$('ka-copy').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-copy-status').textContent='Chave copiada!';}catch(e){$('ka-copy-status').textContent='Não foi possível copiar automaticamente. Selecione e copie os números da chave acima.';}};$('ka-pay-back').append(btn('← Voltar ao resumo',review));}
 // Executado dentro do assistente, mantendo seu catálogo e sua sacola.
 const API='https://keropedidosapi.johnnythejota.workers.dev';
+const siteVersion='2026.12.08.1';
+const refreshCartKey='kero-checkout-refresh';
+const refreshUrl=new URL(location.href);
+const refreshVersion=refreshUrl.searchParams.get('keroAtualizacao');
+let restoredCart=false,removedCartItems=false;
+if(refreshVersion===siteVersion){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(refreshCartKey)||'null');
+    if(saved?.version===siteVersion && Array.isArray(saved.cart)){
+      cart=saved.cart.filter(item=>Array.isArray(item?.ids)&&item.ids.length&&item.ids.every(byId));
+      restoredCart=true;
+      removedCartItems=cart.length!==saved.cart.length;
+    }
+    sessionStorage.removeItem(refreshCartKey);
+  }catch(_){}
+  refreshUrl.searchParams.delete('keroAtualizacao');
+  refreshUrl.searchParams.delete('keroRecarga');
+  history.replaceState(history.state,'',refreshUrl);
+}
+async function refreshCheckoutIfNeeded(snapshot){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),2500);
+  let latest;
+  try{
+    const marker=new URL('version.json',location.href);
+    marker.searchParams.set('check',String(Date.now()));
+    const response=await fetch(marker,{cache:'no-store',signal:controller.signal});
+    if(response.ok)latest=(await response.json()).version;
+  }catch(_){
+    // Uma falha na consulta de versão não impede o envio.
+  }finally{clearTimeout(timeout);}
+  if(typeof latest!=='string'||!/^\d{4}\.\d{2}\.\d{2}\.\d{1,4}$/.test(latest)||latest===siteVersion)return false;
+  if(refreshVersion===latest)throw Error('A atualização do cardápio ainda não carregou. Tente novamente em instantes.');
+  try{sessionStorage.setItem(refreshCartKey,JSON.stringify({version:latest,cart:snapshot.cart}));}
+  catch(_){throw Error('O cardápio foi atualizado. Anote sua sacola e recarregue a página para continuar.');}
+  const target=new URL(location.href);
+  target.searchParams.set('keroAtualizacao',latest);
+  target.searchParams.set('keroRecarga',String(Date.now()));
+  location.replace(target);
+  return true;
+}
 const testModeRequested=new URLSearchParams(location.search).get('testeKero')==='1';
 let siteTestToken=''; // Somente na memória: nunca no link, HTML ou localStorage.
 let sending=false,orderPoll=null;
@@ -670,7 +711,7 @@ function diag(event_type,stage,extra={}){try{
   const ua=navigator.userAgent||'', ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const browser=/Edg|EdgiOS|EdgA/.test(ua)?'Edge':/Firefox|FxiOS/.test(ua)?'Firefox':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other';
   const operating_system=ios?'iOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Mac/.test(ua)?'macOS':'Other';
-  const payload={session_id:diagSession,event_type,stage,browser,operating_system,device_type:ios||/Android|Mobile/.test(ua)?'mobile':'desktop',site_version:'2026.11.26.1',order_mode:extra.order_mode||null,http_status:extra.http_status||null,duration_ms:extra.duration_ms??null};
+  const payload={session_id:diagSession,event_type,stage,browser,operating_system,device_type:ios||/Android|Mobile/.test(ua)?'mobile':'desktop',site_version:siteVersion,order_mode:extra.order_mode||null,http_status:extra.http_status||null,duration_ms:extra.duration_ms??null};
   fetch(API+'/site/diagnostics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:true}).catch(()=>{});
 }catch(_){} }
 window.addEventListener('error',()=>diag('javascript_error','page'));
@@ -751,7 +792,8 @@ async function directPayment(pending,reviewDate){
     const diagStart=Date.now();let diagStage='quote';
     diag('send_attempt','send',{order_mode:snapshot.customer.modo});
     try {
-      const body={...snapshot,expectedTotalCents:shownTotal};
+      if(!pendingOrder && await refreshCheckoutIfNeeded(snapshot))return;
+      const body={...snapshot,expectedTotalCents:shownTotal,site_version:siteVersion};
       if(!pendingOrder){
         const q=await apiCall('/site/quote',body);
         if(q.totalCents!==body.expectedTotalCents){throw Error('O catálogo foi atualizado. Fale com o Kero para conferir os valores.');}
@@ -796,6 +838,7 @@ function renderHours(){const banner=$('ka-hours');banner.textContent=testModeReq
  }else if(link.dataset.keroOpen==='pizza')pizzaStart();else home();
 });
  $('kero-launch').onclick=()=>{renderHours();oldFocus=document.activeElement;dialog.showModal();if(pendingOrder){apiCall('/site/status',null,pendingOrder.key).then(trackedOrder).catch(()=>{home();main.prepend(btn('Consultar envio anterior',()=>directPayment(false,dateKey()),'ka-primary'));});}else if(!main.innerHTML)home();else drawCart();};$('ka-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>oldFocus?.focus());
+ if(restoredCart){dialog.showModal();home();const notice=document.createElement('p');notice.className='ka-note';notice.setAttribute('role','status');notice.textContent=removedCartItems?'Cardápio atualizado. Alguns itens não estão mais disponíveis e foram removidos. Confira sua sacola.':'Cardápio atualizado. Sua sacola foi recuperada. Confira os itens e os valores antes de enviar.';main.prepend(notice);}
 })();
 </script>
 <script>(function(){

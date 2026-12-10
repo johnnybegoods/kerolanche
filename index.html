@@ -195,12 +195,14 @@
   background:radial-gradient(ellipse at 74% 43%, #9b2119 0%, #641110 42%, #41090c 78%);
 }
 .kero-one-layout{
-  display:grid;grid-template-columns:minmax(max-content, .8fr) minmax(0, 1.4fr);
-  align-items:center;gap:clamp(24px,4vw,72px);width:100%;
-  padding-block:clamp(42px,6vw,100px);
+  display:grid;grid-template-columns:max-content minmax(0,1fr);
+  align-items:center;gap:clamp(12px,2vw,34px);width:100%;max-width:none;
+  padding-block:clamp(24px,3vw,52px);
+  padding-inline:max(38px,calc((100% - 1164px)/2)) clamp(12px,1.6vw,32px);
 }
 .hero .kero-one-layout .slide-title{font-size:clamp(52px,6.45vw,108px)}
 .hero .kero-one-layout .slide-title span{font-size:.25em;line-height:1.2;letter-spacing:.12em}
+.kero-one-products{display:block;width:min(100%,1100px);justify-self:end}
 .kero-one-products img{
   display:block;width:100%;height:auto;
   filter:drop-shadow(0 18px 20px #25020380);
@@ -211,9 +213,9 @@
     background:radial-gradient(ellipse at 50% 25%, #922018 0%, #651111 42%, #41090c 78%);
   }
   .kero-one-layout{
-    grid-template-columns:minmax(0,1fr);gap:20px;padding-block:28px 32px;
+    grid-template-columns:minmax(0,1fr);gap:20px;padding:22px 22px 32px;
   }
-  .kero-one-products{grid-row:1;width:min(100%,540px);justify-self:center}
+  .kero-one-products{grid-row:1;width:min(calc(100% + 24px),670px);justify-self:center}
   .kero-one-layout .campaign-copy{width:100%;text-align:center}
   .kero-one-layout .hero-actions{justify-content:center}
   .hero .kero-one-layout .slide-title{font-size:clamp(46px,11vw,80px)}
@@ -706,7 +708,7 @@ function payment(pending,reviewDate){screen='payment';const shownTotal=total();l
  if(pix)$('ka-copy').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-copy-status').textContent='Chave copiada!';}catch(e){$('ka-copy-status').textContent='Não foi possível copiar automaticamente. Selecione e copie os números da chave acima.';}};$('ka-pay-back').append(btn('← Voltar ao resumo',review));}
 // Executado dentro do assistente, mantendo seu catálogo e sua sacola.
 const API='https://keropedidosapi.johnnythejota.workers.dev';
-const siteVersion='2026.12.10.2';
+const siteVersion='2026.12.10.3';
 const refreshCartKey='kero-checkout-refresh';
 const refreshUrl=new URL(location.href);
 const refreshVersion=refreshUrl.searchParams.get('keroAtualizacao');

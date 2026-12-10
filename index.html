@@ -190,16 +190,34 @@
   .campaign-content{padding-inline:22px}
 }
 
-.kero-one-hero .campaign-arts{inset:0}
-.kero-one-hero .campaign-arts::after{
-  background:linear-gradient(90deg,#41090c 0%,#41090c90 24%,transparent 59%),
-             linear-gradient(0deg,#41090c 0%,transparent 22%);
+/* Kero One */
+.kero-one-hero{
+  background:radial-gradient(ellipse at 74% 43%, #9b2119 0%, #641110 42%, #41090c 78%);
+}
+.kero-one-layout{
+  display:grid;grid-template-columns:minmax(max-content, .8fr) minmax(0, 1.4fr);
+  align-items:center;gap:clamp(24px,4vw,72px);width:100%;
+  padding-block:clamp(42px,6vw,100px);
+}
+.hero .kero-one-layout .slide-title{font-size:clamp(52px,6.45vw,108px)}
+.hero .kero-one-layout .slide-title span{font-size:.25em;line-height:1.2;letter-spacing:.12em}
+.kero-one-products img{
+  display:block;width:100%;height:auto;
+  filter:drop-shadow(0 18px 20px #25020380);
 }
 @media(max-width:800px){
-  .kero-one-hero .campaign-arts{inset:0 0 auto}
-  .kero-one-hero .campaign-arts::after{
-    background:linear-gradient(0deg,#41090c 0%,#41090cba 14%,transparent 46%);
+  .kero-one-hero{
+    padding-top:0;
+    background:radial-gradient(ellipse at 50% 25%, #922018 0%, #651111 42%, #41090c 78%);
   }
+  .kero-one-layout{
+    grid-template-columns:minmax(0,1fr);gap:20px;padding-block:28px 32px;
+  }
+  .kero-one-products{grid-row:1;width:min(100%,540px);justify-self:center}
+  .kero-one-layout .campaign-copy{width:100%;text-align:center}
+  .kero-one-layout .hero-actions{justify-content:center}
+  .hero .kero-one-layout .slide-title{font-size:clamp(46px,11vw,80px)}
+  .hero .kero-one-layout p{margin-inline:auto}
 }
 @media(max-width:450px){
   .slider-bar{display:grid;grid-template-columns:auto 1fr;gap:10px}
@@ -232,22 +250,20 @@
 <main id="conteudo">
 <section class="hero" aria-label="Destaques Kero Delivery" aria-roledescription="carrossel" tabindex="0">
 <div class="hero-slide campaign-hero kero-one-hero" role="group" aria-roledescription="slide" aria-label="1 de 10: Kero One" data-bg="#41090c">
-<div class="campaign-arts">
-<picture>
-<source media="(max-width: 800px)" srcset="assets/kero-one-mobile.webp">
-<img class="campaign-photo" src="assets/kero-one-hero.webp" alt="Pizza individual retangular Kero One na caixa" fetchpriority="high">
-</picture>
-</div>
-<div class="wrap campaign-content">
+<div class="wrap kero-one-layout">
 <div class="campaign-copy">
-<h1 class="slide-title"><span>A PIZZA INDIVIDUAL DO KERO</span>KERO <em>ONE</em></h1>
+<h1 class="slide-title"><span>A PIZZA INDIVIDUAL</span>KERO <em>ONE</em></h1>
 <p>25 cm de puro egoísmo. Escolha seu sabor favorito.</p>
 <div class="hero-actions"><a class="btn" href="#kero-assistant" data-kero-open="kero-one" aria-haspopup="dialog" aria-controls="kero-assistant">Escolher meu sabor ↗</a></div>
 </div>
+<picture class="kero-one-products">
+<source media="(max-width: 800px)" srcset="assets/kero-one-recorte-mobile.webp">
+<img src="assets/kero-one-recorte.webp" alt="Pizzas individuais Kero One abertas e em caixas empilhadas" fetchpriority="high" width="1440" height="960">
+</picture>
 </div>
 </div>
 <div class="campaign-hero carreteiro-hero" hidden>
-<div class="wrap carreteiro-content">
+<div class="wrap campaign-content">
 <div class="campaign-copy">
 <h2 class="slide-title"><span>PIZZA</span><em>CARRETEIRO</em></h2>
 <p>Carne seca, calabresa, bacon e catupiry. Uma fatia puxa a outra.</p>
@@ -690,7 +706,7 @@ function payment(pending,reviewDate){screen='payment';const shownTotal=total();l
  if(pix)$('ka-copy').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-copy-status').textContent='Chave copiada!';}catch(e){$('ka-copy-status').textContent='Não foi possível copiar automaticamente. Selecione e copie os números da chave acima.';}};$('ka-pay-back').append(btn('← Voltar ao resumo',review));}
 // Executado dentro do assistente, mantendo seu catálogo e sua sacola.
 const API='https://keropedidosapi.johnnythejota.workers.dev';
-const siteVersion='2026.12.10.1';
+const siteVersion='2026.12.10.2';
 const refreshCartKey='kero-checkout-refresh';
 const refreshUrl=new URL(location.href);
 const refreshVersion=refreshUrl.searchParams.get('keroAtualizacao');

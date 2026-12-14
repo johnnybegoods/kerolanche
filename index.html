@@ -594,6 +594,7 @@ hero.querySelector('[data-prev]').onclick=()=>show(current-1,true);hero.querySel
 <dialog id="kero-assistant" aria-labelledby="ka-title">
  <div class="ka-top"><div><strong id="ka-title">DEU FOME? DEU KERO.</strong><br><small>Seu pedido, do seu jeito.</small></div><button id="ka-close" type="button" aria-label="Fechar assistente">✕ Fechar</button></div>
  <div id="ka-hours" class="ka-hours" role="status" aria-live="polite"></div>
+ <div id="ka-order-toolbar" hidden style="padding:8px 16px"><button id="ka-order-history" type="button" class="ka-full">Acompanhar pedido anterior</button></div>
  <div class="ka-layout"><main id="ka-main"></main><aside id="ka-cart" aria-label="Sua sacola"></aside></div>
 </dialog>
 
@@ -645,12 +646,13 @@ const snackExtras=[['Alface',0],['Bacon',700],['Batata palha',200],['Calabresa',
 const pizzaExtras=[['Cobertura extra Catupiry original',2000],['Cobertura extra cheddar (Catupiry original)',2000],['Cobertura extra mussarela',1600],...['Alcatra','Alho frito','Amendoim','Atum','Azeitona','Bacon','Batata palha','Brócolis','Calabresa','Carne seca','Catupiry fake','Cebola','Cebola roxa','Champignon','Cheddar fake','Chocolate ao leite','Chocolate branco','Coco ralado','Confetes','Costela','Cream cheese','Ervilha','Farofa','Frango','Goiabada','Granulados','Leite condensado','Lombo','Manjericão','Milho','Molho barbecue','Negresco','Ovo','Palmito','Parmesão','Pasta de alho','Pimenta','Pimenta biquinho','Presunto','Provolone','Tomate','Tomate seco'].map(n=>[n,1000])].map(([name,price])=>({name,price}));
 let cart=[],draft=null,editing=-1,selection=[],size=1,category='',screen='home',oldFocus=null,customer={},reviewDay=-1;
 function btn(text,fn,cls=''){let b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls;b.onclick=fn;return b;}
-function put(html){main.innerHTML=html;main.scrollTop=0;let layout=dialog.querySelector('.ka-layout');layout.scrollTop=0;drawCart();}
+function put(html){main.innerHTML=html;main.scrollTop=0;let layout=dialog.querySelector('.ka-layout');layout.scrollTop=0;layout.style.gridTemplateColumns=screen==='tracking'?'minmax(0, 1fr)':'';drawCart();updateOrderToolbar();}
 function dateKey(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',dateStyle:'short'}).format(new Date());}
 function label(item){let names=item.ids.map(id=>byId(id).name);return byId(item.ids[0]).category==='pizza'?'Pizza '+C.SIZES[item.size]+' — '+names.join(' / '):names[0];}
 function total(){return cart.reduce((s,x)=>s+C.pricing(x,P).unit*x.qty,0);}
 function itemDetails(item){let out=[];if(item.edge)out.push('Borda '+item.edge.name+' ('+cash(item.edge.price)+')');for(let e of item.extras||[])out.push(e.qty+'× '+e.name+' ('+cash(e.price*e.qty)+')');for(let n of item.notes||[])out.push(n.scope+': '+n.text);if(item.special)out.push('SOLICITAÇÃO A CONFIRMAR: '+item.special);return out.join('\n');}
-function drawCart(){side.innerHTML='<h3 style="margin-top:0">Sua sacola 🛍️</h3>';if(!cart.length){side.insertAdjacentHTML('beforeend','<p class="ka-muted">Escolha seu primeiro item. Dá para misturar lanche e pizza no mesmo pedido.</p>');return;}
+function drawCart(){side.hidden=screen==='tracking';side.style.display=side.hidden?'none':'';if(side.hidden){side.innerHTML='';return;}side.innerHTML='<h3 style="margin-top:0">Sua sacola 🛍️</h3>';if(!cart.length){side.insertAdjacentHTML('beforeend','<p class="ka-muted">Escolha seu primeiro item. Dá para misturar lanche e pizza no mesmo pedido.</p>');return;}
+ side.insertAdjacentHTML('beforeend','<p class="ka-muted"><strong>Esta sacola ainda não foi enviada pelo site.</strong></p>');
  cart.forEach((x,i)=>{let q=C.pricing(x,P);let card=document.createElement('div');card.className='ka-card';card.innerHTML='<strong>'+esc(label(x))+'</strong>'+(q.promo?'<br><span class="ka-tag">Promoção de hoje</span>':'')+'<p style="white-space:pre-line">'+esc(itemDetails(x))+'</p><div class="ka-price">'+cash(q.unit*x.qty)+'</div>';let row=document.createElement('div');row.className='ka-actions ka-qty';row.append(btn('−',()=>{if(x.qty>1)x.qty--;else cart.splice(i,1);changed();}));let count=document.createElement('span');count.textContent=x.qty;row.append(count,btn('+',()=>{if(x.qty<20)x.qty++;changed();}),btn('Editar',()=>edit(i)),btn('Excluir',()=>{cart.splice(i,1);changed();}));card.append(row);side.append(card);});
  side.insertAdjacentHTML('beforeend','<div class="ka-total ka-row"><span>Total</span><span>'+cash(total())+'</span></div><p class="ka-muted">Entrega grátis · Pedido sujeito à confirmação do Kero.</p>');if(!['checkout','review','payment','tracking'].includes(screen)){side.append(btn('Continuar escolhendo',home,'ka-full'),btn('Preencher dados do pedido',checkout,'ka-primary ka-full'));}else{side.insertAdjacentHTML('beforeend','<p class="ka-muted">Continue pelo formulário principal para concluir seu pedido.</p>');}
 }
@@ -703,12 +705,12 @@ function checkout(){screen='checkout';if(!cart.length){home();return;}diag('chec
 }
 function message(){let lines=['PEDIDO KERO DELIVERY','Cliente: '+customer.nome,'Telefone: '+customer.telefone,...(!C.isOpen()?['ENVIADO FORA DO HORÁRIO: atendimento de quarta a segunda, das 18h30 às 23h. Aguardar confirmação no horário de funcionamento.']:[]),''];cart.forEach((x,i)=>{let p=C.pricing(x,P);lines.push((i+1)+'. '+x.qty+'× '+label(x),...(itemDetails(x)?[itemDetails(x)]:[]),'Produto: '+cash(p.base)+(p.promo?' (promoção do dia)':''),'Borda e extras por unidade: '+cash(p.extras),'Total do item: '+cash(p.unit*x.qty),'');});let pending=cart.some(x=>x.special);lines.push((pending?'SUBTOTAL CONHECIDO: ':'TOTAL: ')+cash(total()));if(pending)lines.push('ATENÇÃO: solicitação especial pendente. Confirmar disponibilidade e valor final antes do pagamento.');lines.push(customer.modo==='Entrega'?'Entrega grátis em Sertanópolis':'Retirada na loja');if(customer.modo==='Entrega')lines.push('Endereço: '+customer.rua+', '+customer.numero+' — '+customer.bairro+(customer.referencia?'\nReferência: '+customer.referencia:''));lines.push('Pagamento: '+customer.pagamento);if(customer.pagamento==='Dinheiro')lines.push(customer.troco==='Sim'?'Troco para '+cash(customer.trocoCents)+(pending?' — confirmar o troco após definir o total final':' — levar '+cash(customer.trocoCents-total())):'Sem troco — valor exato');if(customer.pagamento==='Pix')lines.push(pending?'Pix: aguardar valor final do atendente.':'Pix: aguardando conferência do recebimento pelo Kero. Enviar comprovante nesta conversa.');lines.push('','Pedido aguardando confirmação do atendente e lançamento no PDV.');return lines.join('\n');}
 function hasKeroOne(){return cart.some(item=>item.size===C.KERO_ONE_SIZE);}
-function review(){screen='review';reviewDay=C.day();let reviewDate=dateKey(),reviewedTotal=total(),pending=cart.some(x=>x.special);put('<small>ETAPA 2 DE 2 · FINALIZAÇÃO</small><h2>Está tudo certinho?</h2><p>Confira os itens, observações, endereço e pagamento. '+(hasKeroOne()?'Pedidos com Kero One são encaminhados pelo WhatsApp.':'Entregas e retiradas sem solicitação especial podem ser enviadas ao sistema do Kero. Solicitações especiais são conferidas pelo WhatsApp.')+'</p><div class="ka-note">Quer acumular pontos para trocar por refrigerante? A pontuação vale para pedidos finalizados no aplicativo. <a href="https://kerolanchesertanopolis.menudino.com/" target="_blank" rel="noopener noreferrer">Pedir pelo aplicativo ↗</a></div><pre id="ka-summary"></pre><label style="display:flex;gap:10px"><input type="checkbox" id="ka-reviewed">Conferi o pedido e os valores acima.</label><div id="ka-final-actions"></div><p id="ka-status" role="alert"></p><div class="ka-actions" id="ka-review-back"></div>');$('ka-summary').textContent=message();let finish=btn(pending?'Encaminhar para o atendente conferir':hasKeroOne()?'Continuar pelo WhatsApp':'Confirmar e enviar pedido',()=>{if(C.day()!==reviewDay||dateKey()!==reviewDate||total()!==reviewedTotal){review();$('ka-status').textContent='As ofertas podem ter mudado. Confira novamente os valores.';return;}directPayment(pending,reviewDate);},'ka-primary ka-full');finish.disabled=true;$('ka-reviewed').onchange=()=>finish.disabled=!$('ka-reviewed').checked;$('ka-final-actions').append(finish);$('ka-review-back').append(btn('Alterar entrega ou pagamento',checkout),btn('Adicionar mais itens',home));}
+function review(){screen='review';reviewDay=C.day();let reviewDate=dateKey(),reviewedTotal=total(),pending=cart.some(x=>x.special);put('<small>ETAPA 2 DE 2 · FINALIZAÇÃO</small><h2>Está tudo certinho?</h2><p>Confira os itens, observações, endereço e pagamento. '+(hasKeroOne()?'Pedidos com Kero One são encaminhados pelo WhatsApp.':'Entregas e retiradas sem solicitação especial podem ser enviadas ao sistema do Kero. Solicitações especiais são conferidas pelo WhatsApp.')+'</p><div class="ka-note">Quer acumular pontos para trocar por refrigerante? A pontuação vale para pedidos finalizados no aplicativo. <a href="https://kerolanchesertanopolis.menudino.com/" target="_blank" rel="noopener noreferrer">Pedir pelo aplicativo ↗</a></div><pre id="ka-summary"></pre><label style="display:flex;gap:10px"><input type="checkbox" id="ka-reviewed">Conferi o pedido e os valores acima.</label><div id="ka-final-actions"></div><p id="ka-status" role="alert"></p><div class="ka-actions" id="ka-review-back"></div>');$('ka-summary').textContent=message();let finish=btn(pending?'Encaminhar para o atendente conferir':hasKeroOne()?'Continuar pelo WhatsApp':'Continuar para o envio',()=>{if(C.day()!==reviewDay||dateKey()!==reviewDate||total()!==reviewedTotal){review();$('ka-status').textContent='As ofertas podem ter mudado. Confira novamente os valores.';return;}directPayment(pending,reviewDate);},'ka-primary ka-full');finish.disabled=true;$('ka-reviewed').onchange=()=>finish.disabled=!$('ka-reviewed').checked;$('ka-final-actions').append(finish);$('ka-review-back').append(btn('Alterar entrega ou pagamento',checkout),btn('Adicionar mais itens',home));}
 function payment(pending,reviewDate){screen='payment';const shownTotal=total();let pix=customer.pagamento==='Pix'&&!pending;put('<h2>'+(pix?'Pagamento por Pix':'Pronto para encaminhar?')+'</h2>'+(pix?'<div class="ka-note"><p>Total: <strong>'+cash(total())+'</strong></p><p>Chave Pix:<br><span class="ka-copy">43991910271</span></p><p>Favorecida: <strong>Elaine Cristina Iquiene</strong></p><button type="button" id="ka-copy">Copiar chave Pix</button><p id="ka-copy-status" role="status"></p><p>Confira o nome no aplicativo do banco. Envie o comprovante na mesma conversa do pedido. O pagamento depende da conferência do Kero.</p></div>':'')+(pending?'<div class="ka-note">Há solicitações especiais: o subtotal não inclui possíveis ajustes. Aguarde o atendente confirmar o valor final antes de pagar.</div>':'')+'<p>O botão abre o WhatsApp com o pedido preenchido. <strong>Você precisa tocar em enviar no WhatsApp.</strong> Depois, aguarde a confirmação do Kero.</p><a id="ka-send" class="ka-send" target="_blank" rel="noopener noreferrer">Enviar pedido pelo WhatsApp ↗</a><p id="ka-status" role="alert"></p><div class="ka-actions" id="ka-pay-back"></div>');$('ka-send').href='https://wa.me/5543991910271?text='+encodeURIComponent(message());$('ka-send').onclick=e=>{renderHours();$('ka-send').href='https://wa.me/5543991910271?text='+encodeURIComponent(message());if(C.day()!==reviewDay||dateKey()!==reviewDate||total()!==shownTotal){e.preventDefault();review();$('ka-status').textContent='As ofertas podem ter mudado. Confira novamente os valores.';}};
  if(pix)$('ka-copy').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-copy-status').textContent='Chave copiada!';}catch(e){$('ka-copy-status').textContent='Não foi possível copiar automaticamente. Selecione e copie os números da chave acima.';}};$('ka-pay-back').append(btn('← Voltar ao resumo',review));}
 // Executado dentro do assistente, mantendo seu catálogo e sua sacola.
 const API='https://keropedidosapi.johnnythejota.workers.dev';
-const siteVersion='2026.12.10.3';
+const siteVersion='2026.12.14.1';
 const refreshCartKey='kero-checkout-refresh';
 const refreshUrl=new URL(location.href);
 const refreshVersion=refreshUrl.searchParams.get('keroAtualizacao');
@@ -751,11 +753,47 @@ async function refreshCheckoutIfNeeded(snapshot){
 }
 const testModeRequested=new URLSearchParams(location.search).get('testeKero')==='1';
 let siteTestToken=''; // Somente na memória: nunca no link, HTML ou localStorage.
-let sending=false,orderPoll=null;
+let sending=false,orderPoll=null,trackingOpening=false;
 const storageKey=testModeRequested?'kero-test-order-v1':'kero-direct-order-v1';
-let pendingOrder=null;
-try {pendingOrder=JSON.parse(localStorage.getItem(storageKey)||'null');} catch(e) {}
-function keepOrder(value){pendingOrder=value;try{if(value)localStorage.setItem(storageKey,JSON.stringify(value));else localStorage.removeItem(storageKey);}catch(e){}}
+const lastOrderKey=storageKey+'-last';
+function readOrder(key){try{const entry=JSON.parse(localStorage.getItem(key)||'null');return typeof entry?.key==='string'&&entry.key?entry:null;}catch(_){return null;}}
+let pendingOrder=readOrder(storageKey),lastOrder=readOrder(lastOrderKey),memoryOnlyOrders=false;
+function refreshStoredOrders(){
+  if(memoryOnlyOrders)return;
+  try{localStorage.getItem(storageKey);pendingOrder=readOrder(storageKey);lastOrder=readOrder(lastOrderKey);}catch(_){memoryOnlyOrders=true;}
+}
+function keepOrder(value){pendingOrder=value;try{if(value)localStorage.setItem(storageKey,JSON.stringify(value));else localStorage.removeItem(storageKey);}catch(_){memoryOnlyOrders=true;}updateOrderToolbar();}
+function rememberSent(attempt,data){
+  const entry={key:attempt.key,payment:attempt.payment,displayId:data.displayId};
+  lastOrder=entry;
+  let saved=false;
+  try{localStorage.setItem(lastOrderKey,JSON.stringify(entry));saved=true;}catch(_){memoryOnlyOrders=true;}
+  // If storage is unavailable, keep the old key on disk rather than forget an uncertain send.
+  if(pendingOrder?.key===attempt.key){
+    pendingOrder=null;
+    if(saved){try{if(readOrder(storageKey)?.key===attempt.key)localStorage.removeItem(storageKey);}catch(_){}}
+  }
+  updateOrderToolbar();
+  return entry;
+}
+function updateOrderToolbar(){
+  const toolbar=$('ka-order-toolbar'),button=$('ka-order-history');
+  if(!toolbar||!button)return;
+  toolbar.hidden=testModeRequested||screen==='tracking'||(!pendingOrder&&!lastOrder);
+  button.textContent=pendingOrder?'Consultar envio anterior':'Acompanhar pedido anterior';
+}
+function currentCheckout(){return JSON.stringify({cart,customer,expectedTotalCents:total()});}
+async function checkoutDigest(value){
+  try{
+    // Only a digest is persisted; never save the form, address or phone for retry.
+    const result=await window.crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(result),n=>n.toString(16).padStart(2,'0')).join('');
+  }catch(_){return null;}
+}
+let inMemoryAttempt=null;
+function isSameCheckout(attempt,digest,serialized){
+  return Boolean((digest&&digest===attempt.digest)||(inMemoryAttempt?.key===attempt.key&&inMemoryAttempt.serialized===serialized));
+}
 // Diagnóstico isolado: nunca bloqueia o checkout.
 const diagSession=(()=>{try{return newOrderKey();}catch(_){return null;}})();
 function diag(event_type,stage,extra={}){try{
@@ -795,20 +833,66 @@ function orderStatusMessage(status) {
     || 'Fale com o Kero se precisar de ajuda com seu pedido.';
 }
 
-function trackedOrder(data){
-  screen='tracking';if(orderPoll)clearInterval(orderPoll);
-  const paymentKind=data.testMode?'Dinheiro':pendingOrder?.payment;
-  put('<h2>Pedido '+esc(data.displayId)+' recebido pela API</h2><p id="ka-order-state" role="status"></p><p>Total conferido: <strong>'+cash(data.totalCents)+'</strong></p><p id="ka-order-message"></p><p id="ka-tracking-error" role="status"></p><div id="ka-track-actions" class="ka-actions"></div>'+(paymentKind==='Pix'?'<div class="ka-note"><strong>Pix pendente de conferência</strong><p>Chave: 43991910271<br>Elaine Cristina Iquiene</p><button id="ka-track-pix" type="button">Copiar chave Pix</button><p id="ka-track-copy" role="status"></p><p>Confira a favorecida no banco e aguarde a confirmação do pedido pelo Kero antes de pagar. Envie o comprovante pelo contato abaixo.</p></div>':''));
-  if(data.testMode){const note=document.createElement('div');note.className='ka-note';note.textContent='TESTE — NÃO PRODUZIR NEM ENTREGAR. Pedido fictício enviado à fila real do Consumer.';main.prepend(note);}
-  $('ka-order-state').textContent=orderStatusName(data.status);
-  $('ka-order-message').textContent=orderStatusMessage(data.status);
-  const contact=document.createElement('a');contact.className='ka-send';contact.target='_blank';contact.rel='noopener noreferrer';contact.textContent='Falar sobre este pedido no WhatsApp';contact.href='https://wa.me/5543991910271?text='+encodeURIComponent('Olá! Quero falar sobre o pedido do site nº '+data.displayId+'.');$('ka-track-actions').append(contact);
-  if(paymentKind==='Pix')$('ka-track-pix').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-track-copy').textContent='Chave copiada.';}catch(e){$('ka-track-copy').textContent='Copie a chave numérica acima.';}};
-  async function refresh(){if(screen!=='tracking'){clearInterval(orderPoll);return;}try{const next=await apiCall('/site/status',null,pendingOrder.key);$('ka-order-state').textContent=orderStatusName(next.status);
-  $('ka-order-message').textContent=orderStatusMessage(next.status);
-  $('ka-tracking-error').textContent='';}catch(e){if($('ka-tracking-error'))$('ka-tracking-error').textContent='A atualização está indisponível. Seu pedido continua registrado; fale com o Kero se precisar.';}}
-  $('ka-track-actions').append(btn('Atualizar situação',refresh),btn('Montar outro pedido',()=>{clearInterval(orderPoll);keepOrder(null);cart=[];customer={};home();}));
-  orderPoll=setInterval(refresh,20000);
+function terminalStatus(status){return ['delivered','concluded','cancelled','canceled'].includes(String(status).toLowerCase());}
+function stopTracking(){if(orderPoll){clearInterval(orderPoll);orderPoll=null;}}
+function trackingBack(){stopTracking();home();}
+function trackingNotice(text){
+  screen='tracking';stopTracking();
+  put('<small>ACOMPANHAMENTO</small><h2>Consultar envio anterior</h2><p role="status" id="ka-previous-message"></p><div class="ka-actions" id="ka-previous-actions"></div>');
+  $('ka-previous-message').textContent=text;
+  $('ka-previous-actions').append(btn(cart.length?'Voltar à minha sacola':'Voltar ao cardápio',trackingBack,'ka-primary'));
+  $('ka-previous-message').setAttribute('tabindex','-1');$('ka-previous-message').focus();
+}
+function showPreviousOrder(){
+  if(sending||trackingOpening)return;
+  refreshStoredOrders();const attempt=pendingOrder||lastOrder;
+  if(!attempt){updateOrderToolbar();return;}
+  const previousWasPending=pendingOrder?.key===attempt.key,snapshotJSON=currentCheckout();
+  trackingNotice('Consultando o envio anterior. Nenhum novo pedido será enviado.');
+  const notice=$('ka-previous-message');trackingOpening=true;
+  apiCall('/site/status',null,attempt.key).then(async data=>{
+    const same=previousWasPending&&isSameCheckout(attempt,await checkoutDigest(snapshotJSON),snapshotJSON);
+    if(pendingOrder?.key===attempt.key)rememberSent(attempt,data);
+    if(dialog.open&&$('ka-previous-message')===notice){
+      if(same&&currentCheckout()===snapshotJSON){cart=[];customer={};}
+      trackedOrder(data,attempt);
+    }
+  }).catch(e=>{
+    if(dialog.open&&$('ka-previous-message')===notice){
+      notice.textContent=e.status===404?'Não localizamos o envio anterior. Nenhum novo pedido foi enviado.':'Não deu para consultar o envio anterior agora. Nenhum novo pedido foi enviado.';
+      $('ka-previous-actions').append(btn('Consultar novamente',showPreviousOrder));
+    }
+  }).finally(()=>{trackingOpening=false;});
+}
+function trackedOrder(data,attempt){
+  screen='tracking';stopTracking();
+  const paymentKind=data.testMode?'Dinheiro':attempt?.payment;
+  const showPix=paymentKind==='Pix';
+  put('<small>ACOMPANHAMENTO DO PEDIDO</small><h2 id="ka-order-title" tabindex="-1">Pedido nº '+esc(data.displayId)+'</h2><p id="ka-order-state" role="status"></p><p>Total deste pedido: <strong>'+cash(data.totalCents)+'</strong></p><p id="ka-order-message"></p><p id="ka-tracking-error" role="status"></p><div id="ka-track-actions" class="ka-actions"></div>'+(showPix?'<div id="ka-track-pix-details" class="ka-note"><strong>Pix pendente de conferência</strong><p>Chave: 43991910271<br>Elaine Cristina Iquiene</p><button id="ka-track-pix" type="button">Copiar chave Pix</button><p id="ka-track-copy" role="status"></p><p>Confira a favorecida no banco e aguarde a confirmação do pedido pelo Kero antes de pagar. Envie o comprovante pelo contato abaixo.</p></div>':''));
+  if(data.testMode){const note=document.createElement('p');note.className='ka-note';note.textContent='TESTE — NÃO PRODUZIR NEM ENTREGAR. Pedido fictício enviado à fila real do Consumer.';main.prepend(note);}
+  const title=$('ka-order-title');
+  function showStatus(result){
+    $('ka-order-state').textContent=orderStatusName(result.status);
+    $('ka-order-message').textContent=orderStatusMessage(result.status);
+    const pix=$('ka-track-pix-details');if(pix)pix.hidden=terminalStatus(result.status);
+    if(terminalStatus(result.status))stopTracking();
+  }
+  showStatus(data);
+  const contact=document.createElement('a');contact.className='ka-send';contact.target='_blank';contact.rel='noopener noreferrer';contact.textContent='Falar sobre este pedido no WhatsApp';contact.href='https://wa.me/5543991910271?text='+encodeURIComponent('Olá! Quero falar sobre o pedido do site nº '+data.displayId+'.');
+  $('ka-track-actions').append(btn(cart.length?'Voltar à minha sacola':'Montar novo pedido',trackingBack,'ka-primary'),contact);
+  if(showPix)$('ka-track-pix').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-track-copy').textContent='Chave copiada.';}catch(_){if($('ka-track-copy'))$('ka-track-copy').textContent='Copie a chave numérica acima.';}};
+  let refreshing=false;
+  async function refresh(){
+    if(screen!=='tracking'||!dialog.open||$('ka-order-title')!==title)return;
+    if(refreshing)return;
+    refreshing=true;
+    try{const next=await apiCall('/site/status',null,attempt.key);if($('ka-order-title')!==title)return;showStatus(next);$('ka-tracking-error').textContent='';}
+    catch(_){if($('ka-order-title')===title)$('ka-tracking-error').textContent='Não deu para atualizar agora. O pedido já recebido continua registrado.';}
+    finally{refreshing=false;}
+  }
+  $('ka-track-actions').append(btn('Atualizar situação',refresh));
+  if(!terminalStatus(data.status))orderPoll=setInterval(refresh,20000);
+  title.focus();
 }
 function newOrderKey(){
   const c=window.crypto;
@@ -824,54 +908,106 @@ async function directPayment(pending,reviewDate){
   if(testModeRequested&&(pending||customer.modo==='Retirada')){put('<h2>Teste de integração</h2><p>Para testar, escolha entrega e itens sem solicitação especial. O endereço será marcado como fictício e o pagamento deve ser dinheiro sem troco.</p>');main.append(btn('Voltar e ajustar',checkout));return;}
   if(pending){payment(pending,reviewDate);return;}
   if(testModeRequested&&(customer.pagamento!=='Dinheiro'||customer.troco!=='Não')){checkout();$('ka-status').textContent='No teste, selecione dinheiro sem troco. Não faça pagamentos reais.';return;}
-  screen='payment';put('<h2>Enviar para o Kero</h2><p>O valor será conferido pelo sistema. O Kero confirma o recebimento e o atendimento do pedido.</p><p>Total da sacola: <strong>'+cash(total())+'</strong></p><p id="ka-status" role="alert"></p><div id="ka-direct-actions" class="ka-actions"></div>');
-  const shownTotal=total();
-  setTimeout(()=>{try{if(screen==='payment'&&$('ka-direct-actions')&&!$('ka-direct-actions').querySelector('button.ka-primary'))diag('button_missing','checkout',{order_mode:customer.modo});}catch(_){}},500);
-  const snapshot=JSON.parse(JSON.stringify({cart,customer}));
-  // O identificador do envio não depende de um hash da sacola (não utilizado).
-  // Cria os botões imediatamente, inclusive em navegadores sem SubtleCrypto.
-  const oldPending=pendingOrder;
-  if(oldPending){
-    $('ka-status').textContent='Existe um envio anterior neste aparelho. Consulte primeiro para evitar repetir o pedido.';
-    $('ka-direct-actions').append(btn('Consultar envio anterior',async()=>{try{trackedOrder(await apiCall('/site/status',null,oldPending.key));}catch(e){$('ka-status').textContent=e.status===404?'O envio anterior não foi localizado. Se você interrompeu o envio ou mudou a sacola, confira com o Kero antes de iniciar outro.':e.message;}}),btn('Voltar ao resumo',review));
-    // Reutiliza a chave anterior: se já houver pedido, a API devolve aquele pedido.
-    // Se ainda não houver registro, o servidor valida a sacola revista pelo cliente.
-  }
-  const send=btn(oldPending?'Consultar ou retomar este envio':'Enviar pedido para o Kero',async()=>{
-    if(sending)return;
-    if(C.day()!==reviewDay||dateKey()!==reviewDate||total()!==shownTotal){review();$('ka-status').textContent='As ofertas podem ter mudado. Confira os preços novamente.';return;}
+  showSendScreen(reviewDate);
+}
+function showSendScreen(reviewDate,notice=''){
+  screen='payment';
+  put('<h2>Enviar para o Kero</h2><p><strong>Seu pedido ainda não foi enviado.</strong> Confira o total e toque no botão abaixo para enviar esta sacola.</p><p>Total da sacola: <strong>'+cash(total())+'</strong></p><p id="ka-status" role="alert"></p><div id="ka-direct-actions" class="ka-actions"></div>');
+  const shownTotal=total(),snapshot=JSON.parse(JSON.stringify({cart,customer})),actions=$('ka-direct-actions'),status=$('ka-status');
+  const snapshotJSON=JSON.stringify({...snapshot,expectedTotalCents:shownTotal});
+  const onThisScreen=()=>$('ka-direct-actions')===actions;
+  const sameScreenCart=()=>currentCheckout()===snapshotJSON;
+  if(notice)status.textContent=notice;
+  refreshStoredOrders();updateOrderToolbar();
+  // Never attach a new basket to the identifier of a previous attempt.
+  const send=btn(pendingOrder?'Verificar envio anterior antes de enviar':'Enviar pedido para o Kero',async()=>{
+    if(sending||trackingOpening)return;
+    if(C.day()!==reviewDay||dateKey()!==reviewDate||!sameScreenCart()){
+      review();$('ka-status').textContent='Os dados ou os valores mudaram. Confira o resumo novamente.';return;
+    }
     sending=true;send.disabled=true;
-    const diagStart=Date.now();let diagStage='quote';
-    diag('send_attempt','send',{order_mode:snapshot.customer.modo});
-    try {
-      if(!pendingOrder && await refreshCheckoutIfNeeded(snapshot))return;
+    refreshStoredOrders();updateOrderToolbar();
+    const started=Date.now();
+    let stage='quote',sentRequest=false,quoteRequested=false,attempt=pendingOrder;
+    try{
+      const digest=await checkoutDigest(snapshotJSON);
       const body={...snapshot,expectedTotalCents:shownTotal,site_version:siteVersion};
-      if(!pendingOrder){
+      if(attempt){
+        const same=isSameCheckout(attempt,digest,snapshotJSON),isRetryKey=Boolean(attempt.digest||inMemoryAttempt?.key===attempt.key);
+        status.textContent='Verificando o envio anterior. Aguarde sem enviar de novo.';
+        let existing;
+        try{existing=await apiCall('/site/status',null,attempt.key);}
+        catch(e){if(e.status!==404){
+          if(onThisScreen())status.textContent='Não deu para confirmar se o envio anterior chegou. Tente verificar novamente antes de enviar, para não duplicar.';
+          return;
+        }}
+        if(existing){
+          rememberSent(attempt,existing);
+          if(same&&sameScreenCart()&&onThisScreen()){cart=[];customer={};trackedOrder(existing,attempt);}
+          else if(onThisScreen()){
+            showSendScreen(reviewDate,'O pedido anterior nº '+existing.displayId+' está no acompanhamento. Esta sacola ainda não foi enviada. Confira e use o botão abaixo se quiser fazer outro pedido.');
+          }
+          return;
+        }
+        if(!same||!isRetryKey){
+          const firstCheck=attempt.sentAt||attempt.firstMissingAt||Date.now();
+          if(Date.now()-firstCheck<25000){
+            if(!attempt.firstMissingAt&&pendingOrder?.key===attempt.key)keepOrder({...attempt,firstMissingAt:firstCheck});
+            if(onThisScreen())status.textContent='Ainda não encontramos o envio anterior. Aguarde alguns segundos e toque em Verificar novamente para evitar duplicidade.';
+            return;
+          }
+          if(pendingOrder?.key===attempt.key)keepOrder(null);
+          if(onThisScreen())showSendScreen(reviewDate,'Não encontramos um pedido para o envio anterior. Sua sacola está pronta para ser enviada pelo botão abaixo.');
+          return;
+        }
+        // A verified missing order with the same payload may retry only with its original key.
+      }else{
+        if(await refreshCheckoutIfNeeded(snapshot))return;
+        quoteRequested=true;
         const q=await apiCall('/site/quote',body);
-        if(q.totalCents!==body.expectedTotalCents){throw Error('O catálogo foi atualizado. Fale com o Kero para conferir os valores.');}
-        keepOrder({key:newOrderKey(),payment:snapshot.customer.pagamento});
+        if(q.totalCents!==body.expectedTotalCents)throw Error('Os preços do sistema mudaram. Volte e confira os valores antes de enviar.');
+        if(!dialog.open||!onThisScreen()||!sameScreenCart())return;
+        refreshStoredOrders();
+        if(pendingOrder){showSendScreen(reviewDate,'Outro envio foi iniciado neste navegador. Verifique antes de continuar.');return;}
+        attempt={key:newOrderKey(),payment:snapshot.customer.pagamento,digest};
       }
-      diagStage='send';
-      const result=await apiCall('/site/orders',body,pendingOrder.key);
-      diag('send_success','send',{order_mode:snapshot.customer.modo,duration_ms:Date.now()-diagStart});trackedOrder(result);
+      if(!dialog.open||!onThisScreen()||!sameScreenCart())return;
+      attempt={...attempt,sentAt:Date.now()};keepOrder(attempt);
+      inMemoryAttempt={key:attempt.key,serialized:snapshotJSON};
+      stage='send';sentRequest=true;
+      diag('send_attempt','send',{order_mode:snapshot.customer.modo});
+      const result=await apiCall('/site/orders',body,attempt.key);
+      rememberSent(attempt,result);
+      diag('send_success','send',{order_mode:snapshot.customer.modo,duration_ms:Date.now()-started});
+      const same=sameScreenCart();
+      if(same){cart=[];customer={};}
+      if(dialog.open&&onThisScreen())trackedOrder(result,attempt);
+      else if(dialog.open&&same)home();
     }catch(e){
-      diag(diagStage==='quote'?'quote_failed':'send_failed',diagStage,{order_mode:snapshot.customer.modo,http_status:e.status,duration_ms:Date.now()-diagStart});
+      if(sentRequest||quoteRequested)diag(sentRequest?'send_failed':'quote_failed',stage,{order_mode:snapshot.customer.modo,http_status:e.status,duration_ms:Date.now()-started});
       if(testModeRequested&&[401,403].includes(e.status))siteTestToken='';
-      if([400,409,413,422,429,503].includes(e.status))keepOrder(null);
-      // A mesma chave é preservada mesmo quando a resposta se perde após a gravação.
-      if($('ka-status'))$('ka-status').textContent=e.name==='AbortError'?'O envio demorou. Consulte ou tente novamente com este mesmo botão; o identificador será mantido para evitar duplicidade.':e.message;
-      send.disabled=false;
-      if(!testModeRequested&&!pendingOrder&&!$('ka-manual-fallback')){const fallback=btn('Conferir com o Kero pelo WhatsApp',()=>payment(false,reviewDate));fallback.id='ka-manual-fallback';$('ka-direct-actions').append(fallback);}
-    }finally{sending=false;}
+      if(attempt&&pendingOrder?.key===attempt.key&&[400,409,413,422].includes(e.status))keepOrder(null);
+      if(onThisScreen()){
+        status.textContent=pendingOrder?'Não conseguimos confirmar se o pedido chegou. Toque em Verificar envio anterior antes de tentar novamente.':e.name==='AbortError'?'A conferência demorou demais. Nenhum pedido foi enviado. Tente de novo.':e.message;
+        if(!testModeRequested&&!pendingOrder&&!$('ka-manual-fallback')){
+          const fallback=btn('Conferir com o Kero pelo WhatsApp',()=>payment(false,reviewDate));fallback.id='ka-manual-fallback';actions.append(fallback);
+        }
+      }
+    }finally{
+      sending=false;
+      if(onThisScreen()){
+        send.textContent=pendingOrder?'Verificar envio anterior antes de enviar':'Enviar pedido para o Kero';
+        send.disabled=false;
+      }
+    }
   },'ka-primary');
-  $('ka-direct-actions').append(send,btn('Voltar ao resumo',review));
+  actions.append(send,btn('Voltar ao resumo',review));
   if(!testModeRequested&&!pendingOrder&&(!window.crypto||(!window.crypto.randomUUID&&!window.crypto.getRandomValues))){
-    $('ka-status').textContent='Este navegador não permite o envio seguro. Você pode concluir pelo WhatsApp.';
+    status.textContent='Este navegador não permite o envio seguro. Você pode concluir pelo WhatsApp.';
     send.disabled=true;
-    $('ka-direct-actions').append(btn('Enviar pelo WhatsApp',()=>payment(false,reviewDate),'ka-primary'));
+    actions.append(btn('Enviar pelo WhatsApp',()=>payment(false,reviewDate),'ka-primary'));
   }
 }
-
 function renderHours(){const banner=$('ka-hours');banner.textContent=testModeRequested?'MODO DE TESTE — exige senha temporária. Pedido fictício na fila real: NÃO PRODUZIR NEM ENTREGAR.':C.hoursText();banner.dataset.open=String(C.isOpen());}
  window.addEventListener('kero:offer',e=>{if(!['pizza','lanche'].includes(e.detail?.kind))return;oldFocus=document.activeElement;if(!dialog.open)dialog.showModal();renderHours();const o=C.PROMOS[C.day()];if(!o)return;if(e.detail.kind==='pizza')pizzaStart(find('pizza',o.pizza).id,o.size);else startSingle(find('hamburguer',o.snack).id);});
  setInterval(()=>{renderHours();if(screen==='review'&&$('ka-summary'))$('ka-summary').textContent=message();},30000);
@@ -890,7 +1026,11 @@ function renderHours(){const banner=$('ka-hours');banner.textContent=testModeReq
  }else if(link.dataset.keroOpen==='kero-one')pizzaStart(null,C.KERO_ONE_SIZE);
  else if(link.dataset.keroOpen==='pizza')pizzaStart();else home();
 });
- $('kero-launch').onclick=()=>{renderHours();oldFocus=document.activeElement;dialog.showModal();if(pendingOrder){apiCall('/site/status',null,pendingOrder.key).then(trackedOrder).catch(()=>{home();main.prepend(btn('Consultar envio anterior',()=>directPayment(false,dateKey()),'ka-primary'));});}else if(!main.innerHTML)home();else drawCart();};$('ka-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>oldFocus?.focus());
+ $('ka-order-history').onclick=showPreviousOrder;
+ window.addEventListener('storage',e=>{if(e.key===storageKey||e.key===lastOrderKey||e.key===null){refreshStoredOrders();updateOrderToolbar();}});
+ $('kero-launch').onclick=()=>{renderHours();oldFocus=document.activeElement;if(!dialog.open)dialog.showModal();refreshStoredOrders();if(!main.innerHTML||screen==='tracking')home();else{drawCart();updateOrderToolbar();}};
+ $('ka-close').onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{stopTracking();if(screen==='tracking')home();oldFocus?.focus();});
  if(restoredCart){dialog.showModal();home();const notice=document.createElement('p');notice.className='ka-note';notice.setAttribute('role','status');notice.textContent=removedCartItems?'Cardápio atualizado. Alguns itens não estão mais disponíveis e foram removidos. Confira sua sacola.':'Cardápio atualizado. Sua sacola foi recuperada. Confira os itens e os valores antes de enviar.';main.prepend(notice);}
 })();
 </script>

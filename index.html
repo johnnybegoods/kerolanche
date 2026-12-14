@@ -593,8 +593,10 @@ hero.querySelector('[data-prev]').onclick=()=>show(current-1,true);hero.querySel
 <button id="kero-launch" type="button" aria-haspopup="dialog" aria-controls="kero-assistant">🍔 Me ajuda a escolher</button>
 <dialog id="kero-assistant" aria-labelledby="ka-title">
  <div class="ka-top"><div><strong id="ka-title">DEU FOME? DEU KERO.</strong><br><small>Seu pedido, do seu jeito.</small></div><button id="ka-close" type="button" aria-label="Fechar assistente">✕ Fechar</button></div>
- <div id="ka-hours" class="ka-hours" role="status" aria-live="polite"></div>
+ <div class="ka-info">
+  <div id="ka-hours" class="ka-hours" role="status" aria-live="polite"></div>
  <div id="ka-order-toolbar" hidden style="padding:8px 16px"><button id="ka-order-history" type="button" class="ka-full">Acompanhar pedido anterior</button></div>
+ </div>
  <div class="ka-layout"><main id="ka-main"></main><aside id="ka-cart" aria-label="Sua sacola"></aside></div>
 </dialog>
 

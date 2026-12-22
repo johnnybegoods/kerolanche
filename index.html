@@ -711,7 +711,7 @@ function payment(pending,reviewDate){screen='payment';const shownTotal=total();l
  if(pix)$('ka-copy').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-copy-status').textContent='Chave copiada!';}catch(e){$('ka-copy-status').textContent='Não foi possível copiar automaticamente. Selecione e copie os números da chave acima.';}};$('ka-pay-back').append(btn('← Voltar ao resumo',review));}
 // Executado dentro do assistente, mantendo seu catálogo e sua sacola.
 const API='https://keropedidosapi.johnnythejota.workers.dev';
-const siteVersion='2026.12.22.1';
+const siteVersion='2026.12.22.2';
 const refreshCartKey='kero-checkout-refresh';
 const refreshUrl=new URL(location.href);
 const refreshVersion=refreshUrl.searchParams.get('keroAtualizacao');
@@ -801,7 +801,8 @@ function captureContactSummary(attempt,serialized){
 function trackedContactMessage(data,attempt){
   const intro='Olá! Quero falar sobre o pedido do site nº '+data.displayId+'.';
   if(data.testMode || !attempt?.key || inMemoryAttempt?.key!==attempt.key || !inMemoryAttempt.summary)return intro;
-  return intro+'\n\nRESUMO DO PEDIDO JÁ ENVIADO AO SISTEMA\n'+inMemoryAttempt.summary+'\n\n⚠️ Pedido já registrado no site. Não lançar novamente.';
+  const pix=attempt.payment==='Pix'?'\nChave Pix do Kero: 43991910271 — Elaine Cristina Iquiene. Aguarde a confirmação do pedido antes de pagar.':'';
+  return intro+'\n\nRESUMO DO PEDIDO JÁ ENVIADO AO SISTEMA\n'+inMemoryAttempt.summary+pix+'\n\n⚠️ Pedido já registrado no site. Não lançar novamente.';
 }
 function isSameCheckout(attempt,digest,serialized){
   return Boolean((digest&&digest===attempt.digest)||(inMemoryAttempt?.key===attempt.key&&inMemoryAttempt.serialized===serialized));
@@ -876,7 +877,7 @@ function showPreviousOrder(){
     }
   }).finally(()=>{trackingOpening=false;});
 }
-function trackedOrder(data,attempt){
+function trackedOrder(data,attempt,openWhatsApp=false){
   screen='tracking';stopTracking();
   const paymentKind=data.testMode?'Dinheiro':attempt?.payment;
   const showPix=paymentKind==='Pix';
@@ -892,6 +893,13 @@ function trackedOrder(data,attempt){
   showStatus(data);
   const contact=document.createElement('a');contact.className='ka-send';contact.target='_blank';contact.rel='noopener noreferrer';contact.textContent='Falar sobre este pedido no WhatsApp';contact.href='https://wa.me/5543991910271?text='+encodeURIComponent(trackedContactMessage(data,attempt));
   $('ka-track-actions').append(btn(cart.length?'Voltar à minha sacola':'Montar novo pedido',trackingBack,'ka-primary'),contact);
+  const openSummary=Boolean(openWhatsApp && !testModeRequested && !data.testMode && data.ok===true && data.displayId && !terminalStatus(data.status) && attempt?.key && inMemoryAttempt?.key===attempt.key && inMemoryAttempt.summary);
+  if(openSummary){
+    const notice=document.createElement('p');notice.className='ka-note';
+    notice.textContent='Pedido registrado! O WhatsApp vai abrir com o resumo. Toque em Enviar no WhatsApp para que o Kero tenha uma cópia na sua conversa. Se não abrir, use o botão abaixo.';
+    $('ka-track-actions').prepend(notice);
+    contact.textContent='Abrir WhatsApp com o resumo';
+  }
   if(showPix)$('ka-track-pix').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-track-copy').textContent='Chave copiada.';}catch(_){if($('ka-track-copy'))$('ka-track-copy').textContent='Copie a chave numérica acima.';}};
   let refreshing=false;
   async function refresh(){
@@ -905,6 +913,9 @@ function trackedOrder(data,attempt){
   $('ka-track-actions').append(btn('Atualizar situação',refresh));
   if(!terminalStatus(data.status))orderPoll=setInterval(refresh,20000);
   title.focus();
+  // A navegação na mesma aba evita que iOS/Android bloqueiem uma janela aberta após a resposta assíncrona.
+  // O Consumer já recebeu o pedido; se a navegação falhar, o contato permanece disponível.
+  if(openSummary){try{window.location.assign(contact.href);}catch(_){}}
 }
 function newOrderKey(){
   const c=window.crypto;
@@ -923,7 +934,7 @@ async function directPayment(pending,reviewDate){
 }
 function showSendScreen(reviewDate,notice=''){
   screen='payment';
-  put('<h2>Enviar para o Kero</h2><p><strong>Seu pedido ainda não foi enviado.</strong> Confira o total e toque no botão abaixo para enviar esta sacola.</p><p>Total da sacola: <strong>'+cash(total())+'</strong></p><p id="ka-status" role="alert"></p><div id="ka-direct-actions" class="ka-actions"></div>');
+  put('<h2>Enviar para o Kero</h2><p><strong>Seu pedido ainda não foi enviado.</strong> Confira o total e toque no botão abaixo para enviar esta sacola. Depois que o pedido estiver registrado, o WhatsApp vai abrir com o resumo; confirme o envio da cópia na conversa do Kero.</p><p>Total da sacola: <strong>'+cash(total())+'</strong></p><p id="ka-status" role="alert"></p><div id="ka-direct-actions" class="ka-actions"></div>');
   const shownTotal=total(),snapshot=JSON.parse(JSON.stringify({cart,customer})),actions=$('ka-direct-actions'),status=$('ka-status');
   const snapshotJSON=JSON.stringify({...snapshot,expectedTotalCents:shownTotal});
   const onThisScreen=()=>$('ka-direct-actions')===actions;
@@ -954,7 +965,7 @@ function showSendScreen(reviewDate,notice=''){
         }}
         if(existing){
           rememberSent(attempt,existing);
-          if(same&&sameScreenCart()&&onThisScreen()){captureContactSummary(attempt,snapshotJSON);cart=[];customer={};trackedOrder(existing,attempt);}
+          if(same&&sameScreenCart()&&onThisScreen()){captureContactSummary(attempt,snapshotJSON);cart=[];customer={};trackedOrder(existing,attempt,true);}
           else if(onThisScreen()){
             showSendScreen(reviewDate,'O pedido anterior nº '+existing.displayId+' está no acompanhamento. Esta sacola ainda não foi enviada. Confira e use o botão abaixo se quiser fazer outro pedido.');
           }
@@ -992,7 +1003,7 @@ function showSendScreen(reviewDate,notice=''){
       diag('send_success','send',{order_mode:snapshot.customer.modo,duration_ms:Date.now()-started});
       const same=sameScreenCart();
       if(same){cart=[];customer={};}
-      if(dialog.open&&onThisScreen())trackedOrder(result,attempt);
+      if(dialog.open&&onThisScreen())trackedOrder(result,attempt,true);
       else if(dialog.open&&same)home();
     }catch(e){
       if(sentRequest||quoteRequested)diag(sentRequest?'send_failed':'quote_failed',stage,{order_mode:snapshot.customer.modo,http_status:e.status,duration_ms:Date.now()-started});

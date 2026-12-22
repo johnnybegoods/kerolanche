@@ -711,7 +711,7 @@ function payment(pending,reviewDate){screen='payment';const shownTotal=total();l
  if(pix)$('ka-copy').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-copy-status').textContent='Chave copiada!';}catch(e){$('ka-copy-status').textContent='Não foi possível copiar automaticamente. Selecione e copie os números da chave acima.';}};$('ka-pay-back').append(btn('← Voltar ao resumo',review));}
 // Executado dentro do assistente, mantendo seu catálogo e sua sacola.
 const API='https://keropedidosapi.johnnythejota.workers.dev';
-const siteVersion='2026.12.14.2';
+const siteVersion='2026.12.22.1';
 const refreshCartKey='kero-checkout-refresh';
 const refreshUrl=new URL(location.href);
 const refreshVersion=refreshUrl.searchParams.get('keroAtualizacao');
@@ -792,6 +792,17 @@ async function checkoutDigest(value){
   }catch(_){return null;}
 }
 let inMemoryAttempt=null;
+// Resumo congelado do último envio, apenas em memória: não gravar dados pessoais no navegador.
+function captureContactSummary(attempt,serialized){
+  let details='';
+  try{details=message().split('\n').slice(1,-2).join('\n').trim();}catch(_){}
+  inMemoryAttempt={key:attempt.key,serialized,summary:details};
+}
+function trackedContactMessage(data,attempt){
+  const intro='Olá! Quero falar sobre o pedido do site nº '+data.displayId+'.';
+  if(data.testMode || !attempt?.key || inMemoryAttempt?.key!==attempt.key || !inMemoryAttempt.summary)return intro;
+  return intro+'\n\nRESUMO DO PEDIDO JÁ ENVIADO AO SISTEMA\n'+inMemoryAttempt.summary+'\n\n⚠️ Pedido já registrado no site. Não lançar novamente.';
+}
 function isSameCheckout(attempt,digest,serialized){
   return Boolean((digest&&digest===attempt.digest)||(inMemoryAttempt?.key===attempt.key&&inMemoryAttempt.serialized===serialized));
 }
@@ -855,7 +866,7 @@ function showPreviousOrder(){
     const same=previousWasPending&&isSameCheckout(attempt,await checkoutDigest(snapshotJSON),snapshotJSON);
     if(pendingOrder?.key===attempt.key)rememberSent(attempt,data);
     if(dialog.open&&$('ka-previous-message')===notice){
-      if(same&&currentCheckout()===snapshotJSON){cart=[];customer={};}
+      if(same&&currentCheckout()===snapshotJSON){captureContactSummary(attempt,snapshotJSON);cart=[];customer={};}
       trackedOrder(data,attempt);
     }
   }).catch(e=>{
@@ -879,7 +890,7 @@ function trackedOrder(data,attempt){
     if(terminalStatus(result.status))stopTracking();
   }
   showStatus(data);
-  const contact=document.createElement('a');contact.className='ka-send';contact.target='_blank';contact.rel='noopener noreferrer';contact.textContent='Falar sobre este pedido no WhatsApp';contact.href='https://wa.me/5543991910271?text='+encodeURIComponent('Olá! Quero falar sobre o pedido do site nº '+data.displayId+'.');
+  const contact=document.createElement('a');contact.className='ka-send';contact.target='_blank';contact.rel='noopener noreferrer';contact.textContent='Falar sobre este pedido no WhatsApp';contact.href='https://wa.me/5543991910271?text='+encodeURIComponent(trackedContactMessage(data,attempt));
   $('ka-track-actions').append(btn(cart.length?'Voltar à minha sacola':'Montar novo pedido',trackingBack,'ka-primary'),contact);
   if(showPix)$('ka-track-pix').onclick=async()=>{try{await navigator.clipboard.writeText('43991910271');$('ka-track-copy').textContent='Chave copiada.';}catch(_){if($('ka-track-copy'))$('ka-track-copy').textContent='Copie a chave numérica acima.';}};
   let refreshing=false;
@@ -943,7 +954,7 @@ function showSendScreen(reviewDate,notice=''){
         }}
         if(existing){
           rememberSent(attempt,existing);
-          if(same&&sameScreenCart()&&onThisScreen()){cart=[];customer={};trackedOrder(existing,attempt);}
+          if(same&&sameScreenCart()&&onThisScreen()){captureContactSummary(attempt,snapshotJSON);cart=[];customer={};trackedOrder(existing,attempt);}
           else if(onThisScreen()){
             showSendScreen(reviewDate,'O pedido anterior nº '+existing.displayId+' está no acompanhamento. Esta sacola ainda não foi enviada. Confira e use o botão abaixo se quiser fazer outro pedido.');
           }
@@ -973,7 +984,7 @@ function showSendScreen(reviewDate,notice=''){
       }
       if(!dialog.open||!onThisScreen()||!sameScreenCart())return;
       attempt={...attempt,sentAt:Date.now()};keepOrder(attempt);
-      inMemoryAttempt={key:attempt.key,serialized:snapshotJSON};
+      captureContactSummary(attempt,snapshotJSON);
       stage='send';sentRequest=true;
       diag('send_attempt','send',{order_mode:snapshot.customer.modo});
       const result=await apiCall('/site/orders',body,attempt.key);
